@@ -1,0 +1,216 @@
+--[[
+    SHADYSUGARFRIES Checkpoint System v1.3
+
+    N = Save (ground + air)
+    L = Teleport
+    J = Toggle UI
+]]
+
+--// Services
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+
+--// Player
+local player = Players.LocalPlayer
+local character, hrp
+
+local function setupCharacter(char)
+	character = char
+	hrp = char:WaitForChild("HumanoidRootPart")
+end
+
+if player.Character then
+	setupCharacter(player.Character)
+end
+player.CharacterAdded:Connect(setupCharacter)
+
+--// GUI
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "CheckpointGUI"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = player:WaitForChild("PlayerGui")
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 230, 0, 180)
+frame.Position = UDim2.new(0, 20, 0, 20)
+frame.BackgroundColor3 = Color3.fromRGB(20,20,20)
+frame.Parent = screenGui
+
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0,12)
+
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(60,60,60)
+stroke.Thickness = 2
+stroke.Parent = frame
+
+--// Title
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1,0,0,30)
+title.BackgroundTransparency = 1
+title.Text = "SHADYSUGARFRIES"
+title.TextColor3 = Color3.new(1,1,1)
+title.Font = Enum.Font.GothamBold
+title.TextScaled = true
+title.Parent = frame
+
+--// ❌ CLOSE BUTTON
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0,25,0,25)
+closeBtn.Position = UDim2.new(1,-30,0,5)
+closeBtn.Text = "X"
+closeBtn.BackgroundColor3 = Color3.fromRGB(200,50,50)
+closeBtn.TextColor3 = Color3.new(1,1,1)
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextScaled = true
+closeBtn.Parent = frame
+
+Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(1,0)
+
+--// Buttons
+local function createButton(text, y, color)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1,-20,0,45)
+	btn.Position = UDim2.new(0,10,0,y)
+	btn.Text = text
+	btn.BackgroundColor3 = color
+	btn.TextColor3 = Color3.new(1,1,1)
+	btn.Font = Enum.Font.GothamBold
+	btn.TextScaled = true
+	btn.Parent = frame
+
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0,10)
+	return btn
+end
+
+local saveButton = createButton("Save Position", 40, Color3.fromRGB(45,140,255))
+local teleportButton = createButton("Teleport", 95, Color3.fromRGB(40,220,120))
+
+--// Status
+local statusLabel = Instance.new("TextLabel")
+statusLabel.Size = UDim2.new(1,-20,0,25)
+statusLabel.Position = UDim2.new(0,10,0,145)
+statusLabel.BackgroundTransparency = 1
+statusLabel.Text = "No position saved"
+statusLabel.TextColor3 = Color3.fromRGB(200,200,200)
+statusLabel.Font = Enum.Font.Gotham
+statusLabel.TextScaled = true
+statusLabel.Parent = frame
+
+--// Fade Text
+local currentTween
+local function showMessage(text)
+	statusLabel.Text = text
+	statusLabel.TextTransparency = 0
+
+	if currentTween then
+		currentTween:Cancel()
+	end
+
+	currentTween = TweenService:Create(
+		statusLabel,
+		TweenInfo.new(2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{TextTransparency = 1}
+	)
+
+	currentTween:Play()
+end
+
+--// Drag
+local dragging = false
+local dragStart, startPos
+
+frame.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		dragging = true
+		dragStart = input.Position
+		startPos = frame.Position
+
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				dragging = false
+			end
+		end)
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+		local delta = input.Position - dragStart
+
+		frame.Position = UDim2.new(
+			startPos.X.Scale,
+			startPos.X.Offset + delta.X,
+			startPos.Y.Scale,
+			startPos.Y.Offset + delta.Y
+		)
+	end
+end)
+
+--// Logic
+local savedPosition = nil
+
+local function getPartUnderPlayer()
+	if not hrp then return nil end
+
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = {character}
+	params.FilterType = Enum.RaycastFilterType.Blacklist
+
+	local result = workspace:Raycast(
+		hrp.Position,
+		Vector3.new(0,-10,0),
+		params
+	)
+
+	if result then
+		return result.Instance, result.Position
+	end
+end
+
+--// SAVE (GROUND + AIR)
+local function savePosition()
+	if not hrp then return end
+
+	local part, pos = getPartUnderPlayer()
+
+	if part then
+		savedPosition = pos
+		showMessage("Saved: " .. part.Name .. " [N]")
+	else
+		savedPosition = hrp.Position
+		showMessage("Saved (air) [N]")
+	end
+end
+
+--// TELEPORT
+local function teleport()
+	if savedPosition and hrp then
+		hrp.CFrame = CFrame.new(savedPosition)
+		showMessage("Teleported! [L]")
+	else
+		showMessage("Nothing saved!")
+	end
+end
+
+--// Button connections
+saveButton.MouseButton1Click:Connect(savePosition)
+teleportButton.MouseButton1Click:Connect(teleport)
+
+--// ❌ Close = hide
+closeBtn.MouseButton1Click:Connect(function()
+	frame.Visible = false
+end)
+
+--// ⌨️ Keybinds
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if gameProcessed then return end
+
+	if input.KeyCode == Enum.KeyCode.N then
+		savePosition()
+	elseif input.KeyCode == Enum.KeyCode.L then
+		teleport()
+	elseif input.KeyCode == Enum.KeyCode.J then
+		frame.Visible = not frame.Visible
+	end
+end)
